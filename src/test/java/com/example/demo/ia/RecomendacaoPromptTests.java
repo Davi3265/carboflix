@@ -48,7 +48,7 @@ class RecomendacaoPromptTests {
     @Test
     void montaOPedidoComOsTemplatesDoClasspath() {
         String pedido = prompt.montarPedido("família com crianças", "leve", List.of(), null,
-                List.of(new RecomendacaoPrompt.Candidato(1L, "Toy Story", "Brinquedos", List.of("Animação"), 81, 4.5)));
+                List.of(new RecomendacaoPrompt.Candidato(1L, "Toy Story", "Brinquedos", List.of("Animação"), false, 81, 4.5)));
 
         assertTrue(pedido.contains("Com quem vai assistir: família com crianças"));
         assertTrue(pedido.contains("Categorias pedidas: nenhuma em especial"));

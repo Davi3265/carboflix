@@ -150,6 +150,15 @@ public class RecomendacaoService {
             }
         }
 
+        // Gênero prioriza, mas não exclui: se poucos filmes dos gêneros pedidos passam
+        // nos filtros, a lista é completada com outros e o usuário fica sabendo.
+        if (!categoriaIds.isEmpty() && candidatos.size() >= QUANTIDADE) {
+            long doGenero = candidatos.stream().filter(f -> categoriasEmComum(f, categoriaIds) > 0).count();
+            if (doGenero < QUANTIDADE) {
+                aviso = juntar(avisoGeneroInsuficiente(doGenero, categoriasPedidas), aviso);
+            }
+        }
+
         Recomendacao registro = registrar(perfil, request, categoriaIds, itens, origem);
         return new ResultadoRecomendacao(registro.getId(), origem, aviso, itens);
     }
@@ -207,12 +216,14 @@ public class RecomendacaoService {
         Map<Long, Filme> porId = new LinkedHashMap<>();
         enviados.forEach(f -> porId.put(f.getId(), f));
 
+        Set<Long> categoriaIds = categoriasPedidas.stream().map(Categoria::getId).collect(Collectors.toSet());
         List<RecomendacaoPrompt.Candidato> dados = enviados.stream()
                 .map(f -> new RecomendacaoPrompt.Candidato(
                         f.getId(),
                         f.getTitulo(),
                         resumir(f.getSinopse()),
                         f.getCategorias().stream().map(Categoria::getNome).sorted().toList(),
+                        categoriasEmComum(f, categoriaIds) > 0,
                         f.getDuracaoMin(),
                         arredondar(resumo(resumos, f).media())))
                 .toList();
@@ -279,14 +290,35 @@ public class RecomendacaoService {
                 .map(Categoria::getNome)
                 .sorted()
                 .toList();
-        String inicio = generos.isEmpty()
-                ? "Combina com os critérios que você escolheu"
-                : "É de " + String.join(" e ", generos) + ", " + (generos.size() == 1 ? "um gênero" : "gêneros")
-                + " que você escolheu";
+        String inicio;
+        if (!generos.isEmpty()) {
+            inicio = "É de " + String.join(" e ", generos) + ", " + (generos.size() == 1 ? "um gênero" : "gêneros")
+                    + " que você escolheu";
+        } else if (!categoriaIds.isEmpty()) {
+            inicio = "Não é dos gêneros que você escolheu, mas combina com o restante das suas respostas";
+        } else {
+            inicio = "Combina com os critérios que você escolheu";
+        }
         String fim = resumo.media() == null
                 ? ", e ainda não tem avaliações."
                 : String.format(PT_BR, ", e tem média %.1f nas avaliações.", resumo.media());
         return inicio + fim;
+    }
+
+    private static String avisoGeneroInsuficiente(long doGenero, List<Categoria> categoriasPedidas) {
+        String generos = categoriasPedidas.stream().map(Categoria::getNome).sorted()
+                .collect(Collectors.joining(" ou "));
+        if (doGenero == 0) {
+            return "Nenhum filme de " + generos + " atende ao tempo e à classificação indicativa escolhidos. "
+                    + "Mostramos outros que combinam com o restante das suas respostas.";
+        }
+        return "Só " + doGenero + (doGenero == 1 ? " filme de " : " filmes de ") + generos
+                + (doGenero == 1 ? " atende" : " atendem") + " ao tempo e à classificação indicativa escolhidos. "
+                + "Completamos com outros que combinam com o restante das suas respostas.";
+    }
+
+    private static String juntar(String primeiro, String segundo) {
+        return segundo == null ? primeiro : primeiro + " " + segundo;
     }
 
     private static String avisoCandidatosInsuficientes(int encontrados) {
