@@ -408,7 +408,7 @@ O usuário responde um formulário de 5 perguntas e recebe 3 filmes do catálogo
 
 1. `POST /recomendacoes` (com JWT) recebe as respostas e o `perfilId`. Perfil de outra conta → 404, como no CRUD de Perfil.
 2. **Regras antes da IA** (`ClassificacaoIndicativa`): perfil `INFANTIL` só recebe L e 10; perfil `ADULTO` com companhia `FAMILIA` recebe L, 10 e 12; nos demais casos, todas. Depois sai todo filme acima da duração escolhida. A IA **nem recebe** os filmes barrados. Classificação fora do padrão (L, 10, 12, 14, 16, 18) é tratada como desconhecida e nunca é liberada quando há limite.
-3. Os candidatos são ordenados: primeiro os das categorias pedidas, depois a maior média de avaliações.
+3. Os candidatos são ordenados: primeiro os das categorias pedidas, depois a maior média de avaliações. O gênero prioriza, mas não exclui: se menos de 3 filmes dos gêneros pedidos passam nos filtros, a lista é completada com outros, a resposta traz um `aviso` (ex.: "Só 1 filme de Terror atende ao tempo e à classificação indicativa escolhidos...") e a justificativa desses filmes diz que eles não são do gênero pedido.
 4. O LLM recebe até 40 candidatos (título, sinopse, categorias, duração e média) e devolve JSON com 3 ids e justificativas. O backend **descarta qualquer id que não esteja entre os candidatos** e, se vierem menos de 3 válidos, completa pelo ranking.
 5. **Fallback**: sem chave configurada, API fora do ar, timeout de 10 s, chave inválida, resposta sem JSON ou limite de uso atingido → a lista sai do ranking por regras e o campo `aviso` explica. O usuário nunca fica sem resposta.
 6. Com menos de 3 candidatos, a IA não é chamada: a resposta é **200** com os filmes que existirem (0 a 2) e um `aviso`. O pedido era válido; só não há filmes suficientes, por isso não é um erro 4xx.
@@ -418,8 +418,9 @@ O texto livre (`descricao`, até 300 caracteres) vai para o modelo como dado, en
 
 ### Requisição e resposta
 
+`POST /recomendacoes`
+
 ```json
-POST /recomendacoes
 {
   "perfilId": 1,
   "categoriaIds": [3, 6],

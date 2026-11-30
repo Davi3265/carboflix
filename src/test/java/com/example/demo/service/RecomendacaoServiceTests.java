@@ -191,6 +191,51 @@ class RecomendacaoServiceTests {
         assertEquals(List.of(5L, 2L, 4L), ids(r));
         assertEquals("Ficção científica reflexiva.", r.itens().get(0).justificativa());
         assertTrue(llm.ultimoPedido.contains("<descricao_usuario>algo parecido com Interestelar</descricao_usuario>"));
+        // A IA sabe quais candidatos são dos gêneros pedidos.
+        assertTrue(llm.ultimoPedido.contains("\"titulo\":\"Interestelar\""));
+        assertTrue(llm.ultimoPedido.contains("\"daCategoriaPedida\":true"));
+        assertTrue(llm.ultimoPedido.contains("\"daCategoriaPedida\":false"));
+    }
+
+    // ---------- Gênero prioriza, mas não exclui ----------
+
+    @Test
+    void avisaQuandoPoucosFilmesDoGeneroCabemNosCriterios() {
+        llm.configurado = false;
+
+        // Terror até 105 min para adulto: só Coraline (100) e "Cadastro estranho" (90).
+        ResultadoRecomendacao r = service.recomendar(conta,
+                request(1L, Set.of(2L), 105, Companhia.SOZINHO, null));
+
+        assertEquals(3, r.itens().size());
+        assertTrue(r.aviso().startsWith("Só 2 filmes de Terror atendem ao tempo e à classificação indicativa"));
+        assertTrue(r.aviso().endsWith(RecomendacaoService.AVISO_IA_DESATIVADA));
+        assertTrue(r.itens().get(2).justificativa().startsWith("Não é dos gêneros que você escolheu"));
+    }
+
+    @Test
+    void avisaQuandoNenhumFilmeDoGeneroCabeNosCriterios() {
+        catalogo.add(filme(11L, "Curta A", "L", 60, comedia));
+        catalogo.add(filme(12L, "Curta B", "L", 70, comedia));
+        llm.resposta = pedido -> "{\"recomendacoes\":[{\"filmeId\":11,\"justificativa\":\"Não é ficção.\"}]}";
+
+        ResultadoRecomendacao r = service.recomendar(conta,
+                request(1L, Set.of(1L), 90, Companhia.SOZINHO, null));
+
+        assertEquals(OrigemRecomendacao.IA, r.origem());
+        assertTrue(r.aviso().startsWith("Nenhum filme de Ficção científica atende"));
+        r.itens().forEach(i -> assertFalse(i.filme().getCategorias().contains(ficcao)));
+    }
+
+    @Test
+    void semAvisoDeGeneroQuandoHaFilmesSuficientes() {
+        llm.resposta = pedido -> "{\"recomendacoes\":[{\"filmeId\":4,\"justificativa\":\"a\"},"
+                + "{\"filmeId\":5,\"justificativa\":\"b\"},{\"filmeId\":6,\"justificativa\":\"c\"}]}";
+
+        ResultadoRecomendacao r = service.recomendar(conta,
+                request(1L, Set.of(1L), null, Companhia.SOZINHO, null));
+
+        assertNull(r.aviso());
     }
 
     @Test

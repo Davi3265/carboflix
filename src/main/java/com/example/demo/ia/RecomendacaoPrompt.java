@@ -37,8 +37,8 @@ public class RecomendacaoPrompt {
     }
 
     /** Dados de um filme candidato enviados ao modelo. */
-    public record Candidato(Long id, String titulo, String sinopse, List<String> categorias, Integer duracaoMin,
-                            Double mediaAvaliacoes) {
+    public record Candidato(Long id, String titulo, String sinopse, List<String> categorias,
+                            boolean daCategoriaPedida, Integer duracaoMin, Double mediaAvaliacoes) {
     }
 
     /** Uma escolha devolvida pelo modelo, ainda não validada contra os candidatos. */
