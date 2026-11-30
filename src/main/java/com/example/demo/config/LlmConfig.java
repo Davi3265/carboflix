@@ -65,10 +65,11 @@ public class LlmConfig {
     }
 
     private ChatModel criarClaude(String apiKey, String modelo, String baseUrl, Duration timeout) {
+        // Sem temperature: os modelos atuais do Claude recusam esse parâmetro
+        // ("temperature is deprecated for this model").
         AnthropicChatModel.AnthropicChatModelBuilder builder = AnthropicChatModel.builder()
                 .apiKey(apiKey)
                 .modelName(modelo.isBlank() ? "claude-haiku-5-5" : modelo)
-                .temperature(0.2)
                 .maxTokens(800)
                 .timeout(timeout)
                 // Sem novas tentativas: se a API falhar, o fallback responde na hora
