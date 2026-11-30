@@ -75,4 +75,7 @@ export const api = {
   criarAvaliacao: (dados) => request('POST', '/avaliacoes', dados),
   atualizarAvaliacao: (id, dados) => request('PUT', `/avaliacoes/${id}`, dados),
   excluirAvaliacao: (id) => request('DELETE', `/avaliacoes/${id}`),
+
+  // Recomendação por formulário
+  recomendar: (dados) => request('POST', '/recomendacoes', dados),
 };
