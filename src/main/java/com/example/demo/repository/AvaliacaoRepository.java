@@ -18,4 +18,8 @@ public interface AvaliacaoRepository extends JpaRepository<Avaliacao, Long> {
     Double mediaNotasPorFilme(@Param("filmeId") Long filmeId);
 
     long countByFilmeId(Long filmeId);
+
+    @Query("SELECT new com.example.demo.repository.ResumoAvaliacoes(a.filme.id, AVG(a.nota), COUNT(a)) "
+            + "FROM Avaliacao a GROUP BY a.filme.id")
+    List<ResumoAvaliacoes> resumoPorFilme();
 }

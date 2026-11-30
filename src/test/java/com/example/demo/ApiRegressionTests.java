@@ -6,6 +6,7 @@ import com.example.demo.repository.AvaliacaoRepository;
 import com.example.demo.repository.CategoriaRepository;
 import com.example.demo.repository.FilmeRepository;
 import com.example.demo.repository.PerfilRepository;
+import com.example.demo.repository.RecomendacaoRepository;
 import com.example.demo.repository.UsuarioRepository;
 import java.util.Optional;
 import org.junit.jupiter.api.BeforeEach;
@@ -50,6 +51,7 @@ class ApiRegressionTests {
     @MockitoBean FilmeRepository filmes;
     @MockitoBean CategoriaRepository categorias;
     @MockitoBean AvaliacaoRepository avaliacoes;
+    @MockitoBean RecomendacaoRepository recomendacoes;
 
     private Usuario conta;
     private String bearer;

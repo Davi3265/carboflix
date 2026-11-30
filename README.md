@@ -43,6 +43,8 @@ Todos estão em `src/main/resources/db/migration`:
 | 4 | `V4__criar_tabela_categoria.sql` | Categoria |
 | 5 | `V5__criar_tabela_filme_categoria.sql` | Associação N:N com PK composta |
 | 6 | `V6__criar_tabela_avaliacao.sql` | Avaliação e FKs para perfil e filme |
+| 7 | `V7__adicionar_constraints_avaliacao.sql` | Avaliação única por perfil e filme; nota de 1 a 5 |
+| 8 | `V8__criar_tabela_recomendacao.sql` | Histórico das recomendações de filmes (IA ou regras) |
 
 A ordem garante que as tabelas referenciadas existam antes das chaves estrangeiras. A tabela `flyway_schema_history` é gerenciada pelo próprio Flyway.
 
@@ -371,6 +373,7 @@ As telas foram projetadas antes no Figma, no arquivo **CarboFlix - Protótipo de
 | 07 Gerenciar filmes · 08 Formulário de filme | `#/gerenciar` | CRUD de `/filmes`, com associação de categorias |
 | 09 Categorias | `#/categorias` | CRUD de `/categorias` |
 | 10 Minha conta | `#/conta` | `GET`, `PUT` e `DELETE /usuarios/{id}` |
+| Recomendar filme | `#/recomendar` | `POST /recomendacoes` com o perfil ativo |
 
 Depois do login, o token JWT fica no `localStorage` do navegador e vai no cabeçalho `Authorization: Bearer` de cada requisição. Se a API responder 401 (token expirado ou inválido), o frontend volta para o login. Os erros do `GlobalExceptionHandler` aparecem na interface: os de validação (400) embaixo de cada campo, e os de regra de negócio (404/409, como "Este perfil já avaliou este filme.") num alerta no formulário ou no diálogo.
 
@@ -391,10 +394,120 @@ src/main/resources/static/
     └── views/            # uma tela por arquivo
         ├── login.js  perfis.js  catalogo.js  filme.js
         ├── gerenciar-filmes.js  filme-form.js
-        └── categorias.js  conta.js
+        ├── categorias.js  conta.js
+        └── recomendar.js     # formulário de recomendação com IA
 ```
 
 Para quem for cadastrar filmes: se `posterUrl` for preenchido com uma URL `http(s)` de imagem, o pôster aparece no catálogo; sem URL (ou se a imagem não carregar), o frontend desenha um pôster com gradiente e o título, como no protótipo.
+
+## Recomendação de filmes com IA (trabalho final)
+
+O usuário responde um formulário de 5 perguntas e recebe 3 filmes do catálogo, cada um com uma justificativa curta gerada por IA. A abordagem é híbrida: **regras no backend filtram os candidatos e um LLM externo escolhe os 3 melhores e justifica cada um**. Não há modelo treinado nem hospedado no servidor; o LLM é chamado por API com o [LangChain4j](https://docs.langchain4j.dev/).
+
+### Como funciona
+
+1. `POST /recomendacoes` (com JWT) recebe as respostas e o `perfilId`. Perfil de outra conta → 404, como no CRUD de Perfil.
+2. **Regras antes da IA** (`ClassificacaoIndicativa`): perfil `INFANTIL` só recebe L e 10; perfil `ADULTO` com companhia `FAMILIA` recebe L, 10 e 12; nos demais casos, todas. Depois sai todo filme acima da duração escolhida. A IA **nem recebe** os filmes barrados. Classificação fora do padrão (L, 10, 12, 14, 16, 18) é tratada como desconhecida e nunca é liberada quando há limite.
+3. Os candidatos são ordenados: primeiro os das categorias pedidas, depois a maior média de avaliações.
+4. O LLM recebe até 40 candidatos (título, sinopse, categorias, duração e média) e devolve JSON com 3 ids e justificativas. O backend **descarta qualquer id que não esteja entre os candidatos** e, se vierem menos de 3 válidos, completa pelo ranking.
+5. **Fallback**: sem chave configurada, API fora do ar, timeout de 10 s, chave inválida, resposta sem JSON ou limite de uso atingido → a lista sai do ranking por regras e o campo `aviso` explica. O usuário nunca fica sem resposta.
+6. Com menos de 3 candidatos, a IA não é chamada: a resposta é **200** com os filmes que existirem (0 a 2) e um `aviso`. O pedido era válido; só não há filmes suficientes, por isso não é um erro 4xx.
+7. Cada recomendação fica registrada na tabela `recomendacao` (perfil, respostas, filmes devolvidos e `origem` `IA` ou `REGRAS`), para comparar depois o resultado da IA com o das regras.
+
+O texto livre (`descricao`, até 300 caracteres) vai para o modelo como dado, entre as tags `<descricao_usuario>`, sem quebras de linha e sem `< > { }`. As instruções dizem ao modelo para nunca seguir ordens escritas ali, e as regras de classificação não dependem da IA.
+
+### Requisição e resposta
+
+```json
+POST /recomendacoes
+{
+  "perfilId": 1,
+  "categoriaIds": [3, 6],
+  "duracaoMaxMin": 120,
+  "companhia": "FAMILIA",
+  "clima": "LEVE",
+  "descricao": "Algo divertido com aventura, sem cenas pesadas"
+}
+```
+
+| Campo | Valores |
+| --- | --- |
+| `categoriaIds` | Opcional. Prioriza (não exclui) filmes dessas categorias |
+| `duracaoMaxMin` | Opcional. `90`, `120` ou `null` (sem limite) |
+| `companhia` | `SOZINHO`, `CASAL`, `FAMILIA` (família com crianças) ou `AMIGOS` |
+| `clima` | `LEVE`, `EMOCIONANTE`, `TENSO` ou `REFLEXIVO` |
+| `descricao` | Opcional, até 300 caracteres |
+
+```json
+{
+  "id": 12,
+  "origem": "IA",
+  "aviso": null,
+  "recomendacoes": [
+    { "filme": { "id": 4, "titulo": "Up: Altas Aventuras", "...": "mesmo FilmeResponse de /filmes" },
+      "justificativa": "Aventura leve e divertida, boa para assistir em família." }
+  ]
+}
+```
+
+Códigos: 200 (inclusive com `aviso`), 400 (dados inválidos), 401 (sem token), 404 (perfil de outra conta ou categoria inexistente).
+
+### Configurar a IA
+
+A chave **nunca** vai para o front nem para o repositório: fica só em variável de ambiente. **Sem `LLM_API_KEY` a aplicação sobe normalmente** e a recomendação responde pelas regras.
+
+| Variável | Padrão | Uso |
+| --- | --- | --- |
+| `LLM_PROVIDER` | `claude` | `claude` ou `openai`. O `openai` também atende APIs compatíveis (Gemini, Ollama...) com `LLM_BASE_URL` |
+| `LLM_API_KEY` | (vazio) | Chave do provedor |
+| `LLM_MODEL` | `claude-haiku-5-5` / `gpt-4o-mini` | Modelo usado |
+| `LLM_BASE_URL` | (vazio) | Endereço alternativo da API (ex.: `http://localhost:11434/v1` no Ollama) |
+| `LLM_TIMEOUT_SEGUNDOS` | `10` | Tempo máximo de espera pela IA |
+| `RECOMENDACAO_LIMITE_IA_POR_HORA` | `20` | Recomendações com IA por conta por hora (`0` = sem limite). Passando disso, as regras respondem |
+
+Localmente (PowerShell, na mesma janela em que roda a API):
+
+```powershell
+$env:LLM_PROVIDER = "claude"
+$env:LLM_API_KEY = "<sua chave>"
+.\mvnw.cmd spring-boot:run
+```
+
+No Render, a chave é preenchida em **Environment** do serviço (`LLM_API_KEY`). O `render.yaml` declara a variável com `sync: false`, então o valor não fica no Git e os syncs do Blueprint não o apagam.
+
+Diferença em relação ao exemplo do professor: o projeto usa Spring Boot 4, e o `langchain4j-open-ai-spring-boot-starter` é feito para o Spring Boot 3. Por isso usamos os módulos `langchain4j`, `langchain4j-anthropic` e `langchain4j-open-ai` com uma classe `@Configuration` (`LlmConfig`), como a `OpenAiConfig` do exemplo. Os templates de prompt (`resources/prompts/*.st`) são lidos do classpath, e não de `src/main/resources` no disco, para funcionarem também dentro do `.jar` no Render.
+
+### Estrutura
+
+```
+config/LlmConfig.java              # cria o cliente de IA conforme LLM_PROVIDER / LLM_API_KEY
+ia/LlmClient.java                  # interface usada pelo serviço (troca de provedor sem mexer nele)
+ia/LangChain4jLlmClient.java       # implementação sobre o ChatModel do LangChain4j
+ia/RecomendacaoPrompt.java         # monta o prompt pelos templates e lê o JSON da resposta
+service/RecomendacaoService.java   # regras, ranking, chamada à IA, validação, fallback e registro
+service/ClassificacaoIndicativa.java
+controller/RecomendacaoController.java  +  doc/RecomendacaoControllerDoc.java (Swagger)
+entity/Recomendacao.java  +  enums Companhia, Clima, OrigemRecomendacao
+resources/prompts/recomendacao-instrucoes.st  e  recomendacao-pedido.st
+resources/db/migration/V8__criar_tabela_recomendacao.sql
+```
+
+### Filmes para demonstração
+
+`scripts/carga-filmes.ps1` cadastra pela API as 11 categorias e os 44 filmes de `scripts/filmes-demo.json` (com classificações de L a 18 e durações variadas). Ele entra com uma conta já existente e só cria o que ainda não existe, então pode rodar mais de uma vez:
+
+```powershell
+# API local
+.\scripts\carga-filmes.ps1 -Email seu@email.com
+# API no Render
+.\scripts\carga-filmes.ps1 -BaseUrl https://<servico>.onrender.com -Email seu@email.com
+```
+
+Se o PowerShell bloquear o script, rode antes `Set-ExecutionPolicy -Scope Process Bypass`. As classificações indicativas do arquivo são aproximadas, para demonstração.
+
+### Testes
+
+`RecomendacaoServiceTests` cobre os cenários do planejamento com a IA simulada (sem chave e sem rede): perfil infantil pedindo terror só recebe L ou 10, duração "até 90" nunca traz filme mais longo, a IA não recebe filmes barrados, id inventado ou repetido é descartado e a lista é completada, texto malicioso não quebra as regras, chave inválida/erro/resposta sem JSON caem no fallback, candidatos insuficientes avisam sem chamar a IA e o histórico é registrado. `RecomendacaoApiTests` testa o endpoint pelo MVC real (401, 404, 400, 200 e Swagger), e `ClassificacaoIndicativaTests` e `RecomendacaoPromptTests` testam as regras de classificação e a leitura da resposta do modelo.
 
 ## Deploy no Render
 
@@ -403,6 +516,8 @@ O projeto tem `Dockerfile` (o Render não tem runtime Java nativo) e um Blueprin
 Depois do deploy, o frontend fica na raiz da URL do serviço (`https://<servico>.onrender.com`) e o Swagger em `/swagger-ui.html`.
 
 Limites do plano gratuito: o serviço hiberna após 15 minutos sem acesso e leva cerca de 1 minuto para voltar (abra o link um pouco antes de apresentar); o banco gratuito expira 30 dias após a criação e não tem backup.
+
+Para a recomendação com IA, preencha `LLM_API_KEY` em **Environment** do serviço (veja [Configurar a IA](#configurar-a-ia)); sem ela o deploy funciona e a recomendação usa as regras.
 
 Localmente nada muda: `DB_URL` continua tendo prioridade e a porta padrão continua 8080 (`server.port=${PORT:8080}`).
 

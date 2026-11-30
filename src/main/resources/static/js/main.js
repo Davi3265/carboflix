@@ -9,6 +9,7 @@ import * as filme from './views/filme.js';
 import * as gerenciarFilmes from './views/gerenciar-filmes.js';
 import * as categorias from './views/categorias.js';
 import * as conta from './views/conta.js';
+import * as recomendar from './views/recomendar.js';
 
 const app = $('#app');
 
@@ -18,12 +19,13 @@ const ROTAS = [
   { padrao: /^#\/perfis$/, view: perfis, semNav: true },
   { padrao: /^#\/catalogo$/, view: catalogo, menu: 'catalogo' },
   { padrao: /^#\/filmes\/(\d+)$/, view: filme, menu: 'catalogo' },
+  { padrao: /^#\/recomendar$/, view: recomendar, menu: 'recomendar' },
   { padrao: /^#\/gerenciar$/, view: gerenciarFilmes, menu: 'gerenciar' },
   { padrao: /^#\/categorias$/, view: categorias, menu: 'categorias' },
   { padrao: /^#\/conta$/, view: conta, menu: 'conta' },
 ];
 
-const MENU = [['catalogo', 'Catálogo'], ['categorias', 'Categorias'], ['gerenciar', 'Gerenciar filmes'], ['conta', 'Minha conta']];
+const MENU = [['catalogo', 'Catálogo'], ['recomendar', 'Recomendar'], ['categorias', 'Categorias'], ['gerenciar', 'Gerenciar filmes'], ['conta', 'Minha conta']];
 
 export function navegar(hash) {
   if (location.hash === hash) renderizar();

@@ -281,6 +281,23 @@ table.table { width: 100%; border-collapse: collapse; background: var(--bg-surfa
 .cat-count { font-size: 12px; font-weight: 600; color: var(--accent); }
 .sticky { position: sticky; top: 96px; }
 
+/* ---------- Recomendação ---------- */
+.rec-layout { display: grid; grid-template-columns: 420px 1fr; gap: 32px; align-items: start; }
+.rec-card { display: flex; gap: 20px; padding: 18px; }
+.rec-poster { width: 120px; flex: none; }
+.rec-poster .poster { border-radius: 10px; }
+.rec-poster .poster-title { font-size: 13px; }
+.rec-body { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 8px; }
+.rec-body .chips { gap: 6px; }
+.rec-why { margin-top: 4px; padding: 12px 14px; border-radius: var(--radius); background: var(--accent-soft); display: flex; flex-direction: column; gap: 4px; }
+.rec-why p { margin: 0; line-height: 1.5; overflow-wrap: anywhere; }
+.rec-loading { min-height: 240px; display: flex; flex-direction: column; gap: 14px; justify-content: center; align-items: center; }
+.notice {
+  display: flex; gap: 10px; align-items: flex-start; padding: 12px 14px; border-radius: var(--radius);
+  background: var(--bg-surface-2); border: 1px solid var(--border); color: var(--text); font-size: 13px; font-weight: 500;
+}
+.notice svg { width: 18px; height: 18px; flex: none; color: var(--star); }
+
 /* ---------- Conta ---------- */
 .narrow { width: 100%; max-width: 640px; margin: 0 auto; }
 .danger-zone { display: flex; align-items: center; gap: 16px; padding: 22px 28px; border-radius: var(--radius-lg); background: #1C1213; border: 1px solid rgba(240, 68, 56, .6); }
@@ -310,7 +327,7 @@ table.table { width: 100%; border-collapse: collapse; background: var(--bg-surfa
 
 /* ---------- Responsivo ---------- */
 @media (max-width: 1100px) {
-  .reviews, .cat-layout { grid-template-columns: 1fr; }
+  .reviews, .cat-layout, .rec-layout { grid-template-columns: 1fr; }
   .sticky { position: static; }
 }
 @media (max-width: 900px) {
@@ -332,6 +349,9 @@ table.table { width: 100%; border-collapse: collapse; background: var(--bg-surfa
   .grid { grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 24px 16px; }
   .grid .poster-title { font-size: 15px; }
   .form-grid { grid-template-columns: 1fr; }
+  .rec-card { gap: 14px; padding: 14px; }
+  .rec-poster { width: 84px; }
+  .rec-poster .poster-title { display: none; }
   .profiles-page { padding: 20px 16px; }
   .profiles-center h1 { font-size: 30px; }
   .profile-tile .avatar, .profile-add .box { width: 104px; height: 104px; font-size: 42px; }
